@@ -76,3 +76,121 @@ resource "aws_iam_role_policy" "ec2_ecr_pull" {
     ]
   })
 }
+
+# IAM Role for Worker EC2 Instances
+
+resource "aws_iam_role" "worker" {
+  name = "${var.project_name}-worker-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Effect = "Allow"
+
+        Principal = {
+          Service = "ec2.amazonaws.com"
+        }
+
+        Action = "sts:AssumeRole"
+      }
+    ]
+  })
+
+  tags = {
+    Name = "${var.project_name}-worker-role"
+  }
+}
+
+# Systems Manager Permissions for Workers
+
+resource "aws_iam_role_policy_attachment" "worker_ssm" {
+  role       = aws_iam_role.worker.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+# Worker EC2 Instance Profile
+
+resource "aws_iam_instance_profile" "worker" {
+  name = "${var.project_name}-worker-profile"
+  role = aws_iam_role.worker.name
+
+  tags = {
+    Name = "${var.project_name}-worker-profile"
+  }
+}
+
+# IAM Role for Amazon Data Firehose
+
+resource "aws_iam_role" "firehose" {
+  name = "${var.project_name}-firehose-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Effect = "Allow"
+
+        Principal = {
+          Service = "firehose.amazonaws.com"
+        }
+
+        Action = "sts:AssumeRole"
+      }
+    ]
+  })
+
+  tags = {
+    Name        = "${var.project_name}-firehose-role"
+    Environment = var.environment
+    Project     = var.project_name
+  }
+}
+
+# Permissions to read Kinesis and write to S3
+
+resource "aws_iam_role_policy" "firehose" {
+  name = "${var.project_name}-firehose-policy"
+  role = aws_iam_role.firehose.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Sid    = "ReadKinesisStream"
+        Effect = "Allow"
+
+        Action = [
+          "kinesis:DescribeStream",
+          "kinesis:DescribeStreamSummary",
+          "kinesis:GetRecords",
+          "kinesis:GetShardIterator",
+          "kinesis:ListShards"
+        ]
+
+        Resource = data.aws_kinesis_stream.journal.arn
+      },
+      {
+        Sid    = "WriteToS3Bucket"
+        Effect = "Allow"
+
+        Action = [
+          "s3:AbortMultipartUpload",
+          "s3:GetBucketLocation",
+          "s3:GetObject",
+          "s3:ListBucket",
+          "s3:ListBucketMultipartUploads",
+          "s3:PutObject"
+        ]
+
+        Resource = [
+          aws_s3_bucket.data_lake.arn,
+          "${aws_s3_bucket.data_lake.arn}/*"
+        ]
+      }
+    ]
+  })
+}
