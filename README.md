@@ -1,346 +1,743 @@
-# AWS DataOps Observability Pipeline
+# AWS DataOps & Observability Pipeline
 
-An AWS-based DevOps and DataOps graduation project demonstrating Infrastructure as Code, containerized application deployment, automated CI/CD, infrastructure monitoring, alerting, and deployment recovery.
+An end-to-end DevOps, DataOps, and observability project built on AWS. The project combines infrastructure as code, containerized application deployment, centralized log ingestion, cloud-based data storage, log transformation, and infrastructure monitoring.
 
-## 1. Project Overview
+The platform demonstrates how application delivery and infrastructure monitoring can coexist with a cloud-native log ingestion and data processing architecture.
 
-The AWS DataOps Observability Pipeline is a cloud-based platform built to demonstrate practical DevOps and DataOps engineering practices.
+---
 
-The current implementation focuses on provisioning AWS infrastructure, deploying a containerized NGINX application, automating application and monitoring deployments, and implementing an observability stack using Prometheus, Grafana, Node Exporter, NGINX Prometheus Exporter, and Alertmanager.
+## Table of Contents
 
-The project also establishes a foundation for future data engineering capabilities, including log collection, streaming, and centralized data storage.
+- [Project Overview](#project-overview)
+- [Architecture](#architecture)
+- [Technology Stack](#technology-stack)
+- [AWS Infrastructure](#aws-infrastructure)
+- [Application Deployment](#application-deployment)
+- [Data Ingestion Pipeline](#data-ingestion-pipeline)
+- [Data Lake and Processing](#data-lake-and-processing)
+- [Monitoring and Observability](#monitoring-and-observability)
+- [Alerting and Notifications](#alerting-and-notifications)
+- [CI/CD Pipeline](#cicd-pipeline)
+- [Testing and Verification](#testing-and-verification)
+- [Worker Recovery and Operations](#worker-recovery-and-operations)
+- [Repository Structure](#repository-structure)
+- [Prerequisites](#prerequisites)
+- [Deployment Guide](#deployment-guide)
+- [Security Practices](#security-practices)
+- [Known Limitations and Future Improvements](#known-limitations-and-future-improvements)
+- [Documentation](#documentation)
+- [Author](#author)
 
-### Project Objectives
+---
 
-- Provision AWS infrastructure using Terraform.
-- Deploy and manage a containerized application using Docker and Docker Compose.
-- Implement automated CI/CD using GitHub Actions.
-- Authenticate securely with AWS using GitHub OIDC.
-- Store and distribute Docker images using Amazon ECR.
-- Deploy applications and monitoring configurations through AWS Systems Manager (SSM).
-- Monitor infrastructure and application metrics using Prometheus.
-- Visualize operational metrics using Grafana.
-- Configure infrastructure alerting and email notifications.
-- Implement automated deployment validation and rollback mechanisms.
-- Document architecture, testing, security, and operational procedures.
+## Project Overview
 
-## 2. Architecture
+The **AWS DataOps & Observability Pipeline** is a practical cloud engineering project designed to demonstrate the integration of DevOps, DataOps, and observability practices using AWS services and open-source tools.
 
-### Current Architecture
+The project consists of two complementary technical paths.
 
-The current platform consists of AWS infrastructure, a Docker-based application environment, and an observability stack.
+### 1. Application Deployment and Infrastructure Monitoring
+
+This path demonstrates:
+
+- Infrastructure provisioning using Terraform.
+- Containerized application deployment using Docker and Docker Compose.
+- CI/CD automation using GitHub Actions.
+- Container image management through Amazon ECR.
+- Secure GitHub-to-AWS authentication using OpenID Connect (OIDC).
+- Infrastructure and application monitoring using Prometheus and Grafana.
+- Alerting and notifications using Alertmanager.
+- Monitoring configuration deployment with backup and rollback safeguards.
+
+### 2. Centralized Log Ingestion and Data Processing
+
+This path demonstrates:
+
+- System log collection from multiple AWS EC2 workers using Cribl Edge.
+- Log processing and enrichment through Cribl Stream.
+- Delivery of log events to Amazon Kinesis Data Streams.
+- Data delivery to Amazon S3 through Amazon Data Firehose.
+- S3-based raw data storage.
+- Log transformation using Python and PyArrow.
+- An alternative PySpark transformation implementation using AWS Glue.
+- Partitioned Parquet output for downstream analytics.
+
+Together, these components provide a foundation for an AWS-based observability and data engineering platform.
+
+---
+
+## Architecture
+
+The project contains two connected but distinct architectural paths.
+
+### 1. Application Deployment and Monitoring Architecture
 
 ```text
-                         Developer
-                             |
-                             v
-                       GitHub Repository
-                             |
-                             v
-                       GitHub Actions
-                             |
-                  +----------+----------+
-                  |                     |
-                  v                     v
-             Application CI/CD    Monitoring Deployment
-                  |                     |
-                  v                     v
-             Amazon ECR          AWS Systems Manager
-                  |                     |
-                  +----------+----------+
-                             |
-                             v
-                        Amazon EC2
-                             |
-                    Docker Compose Stack
-                             |
-          +------------------+------------------+
-          |                  |                  |
-          v                  v                  v
-      NGINX App         Node Exporter       Prometheus
-          |                                     |
-          v                                     v
-    NGINX Exporter                         Alert Rules
-          |                                     |
-          +------------------+------------------+
-                             |
-                  +----------+----------+
-                  |                     |
-                  v                     v
-               Grafana              Alertmanager
-             Dashboards            Email Alerts
+                 Developer
+                     |
+                     v
+               GitHub Repository
+                     |
+                     v
+               GitHub Actions
+                     |
+             OIDC Authentication
+                     |
+                     v
+                AWS Services
+                     |
+          +----------+----------+
+          |                     |
+          v                     v
+      Amazon ECR             AWS SSM
+          |                     |
+          +----------+----------+
+                     |
+                     v
+                 EC2 Host
+                     |
+                Docker Compose
+                     |
+          +----------+----------+
+          |                     |
+          v                     v
+     NGINX Application      Monitoring Stack
+                                  |
+                    +-------------+-------------+
+                    |             |             |
+                    v             v             v
+                Prometheus   Node Exporter  NGINX Exporter
+                    |
+                    v
+                 Grafana
+                    |
+                    v
+                Alertmanager
+                    |
+                    v
+               Email Alerts
 ```
 
-### AWS Infrastructure
+### 2. Centralized Log Ingestion and Data Lake Architecture
 
-Terraform manages the main AWS infrastructure components:
+```text
+             AWS EC2 Worker 1          AWS EC2 Worker 2
+                   |                         |
+                   v                         v
+             Cribl Edge                Cribl Edge
+                   |                         |
+                   +------------+------------+
+                                |
+                                v
+                         Cribl Stream Cloud
+                                |
+                     Log Processing Pipeline
+                                |
+                                v
+                      Amazon Kinesis Data Streams
+                                |
+                                v
+                       Amazon Data Firehose
+                                |
+                                v
+                           Amazon S3
+                                |
+                         Raw Log Storage
+                                |
+                    +-----------+-----------+
+                    |                       |
+                    v                       v
+               Python ETL              AWS Glue
+                    |                       |
+                    v                       v
+              Transformation          Transformation
+                    |                       |
+                    +-----------+-----------+
+                                |
+                                v
+                       Curated Parquet Data
+```
+
+**Architecture notes:**
+
+- Cribl Edge workers collect system journal events from the EC2 instances.
+- Cribl Stream Cloud processes and enriches events before forwarding them to Kinesis.
+- Amazon Data Firehose delivers records from Kinesis to S3.
+- Python ETL and AWS Glue are separate transformation implementations. They are not currently documented as one automatically orchestrated workflow.
+- The Prometheus monitoring stack monitors the configured application and infrastructure targets. It is separate from the Cribl-to-S3 ingestion path.
+
+---
+
+## Technology Stack
+
+| Category | Technologies |
+|---|---|
+| Cloud Provider | Amazon Web Services (AWS) |
+| Infrastructure as Code | Terraform |
+| Compute | Amazon EC2 |
+| Networking | Amazon VPC, Subnets, Internet Gateway, Route Tables |
+| Containerization | Docker, Docker Compose |
+| Application | NGINX |
+| Container Registry | Amazon ECR |
+| CI/CD | GitHub Actions |
+| AWS Authentication | IAM, GitHub OIDC |
+| Remote Instance Management | AWS Systems Manager (SSM) |
+| Log Collection | Cribl Edge |
+| Log Processing | Cribl Stream |
+| Streaming | Amazon Kinesis Data Streams |
+| Data Delivery | Amazon Data Firehose |
+| Data Storage | Amazon S3 |
+| Data Catalog | AWS Glue Data Catalog |
+| Data Transformation | Python, PyArrow, PySpark |
+| Data Format | Apache Parquet |
+| Monitoring | Prometheus |
+| Visualization | Grafana |
+| Metrics Collection | Node Exporter, NGINX Prometheus Exporter |
+| Alerting | Alertmanager |
+| Version Control | Git, GitHub |
+| Development Environment | Ubuntu 22.04 LTS |
+
+---
+
+## AWS Infrastructure
+
+AWS infrastructure is provisioned and managed using Terraform.
+
+The project uses the `eu-central-1` AWS region.
+
+### Core Infrastructure
+
+The Terraform configuration includes:
 
 - Amazon VPC.
 - Public and private subnets.
-- Internet Gateway and route tables.
-- EC2 security group.
-- Amazon EC2 instance.
-- EC2 IAM role and instance profile.
+- Internet Gateway.
+- Route tables and associations.
+- EC2 security groups.
+- EC2 instances.
+- IAM roles and instance profiles.
 - Amazon ECR repository.
-- GitHub Actions OIDC identity provider.
-- GitHub Actions IAM role and policies.
+- GitHub Actions IAM integration.
+- GitHub OIDC identity provider.
 
-### Application Environment
+### Cribl Edge Workers
 
-The application is a containerized NGINX web application.
+Two EC2 instances run Cribl Edge to collect system logs.
 
-- Application container: `dataops-app`
-- Host application port: `8080`
-- Container port: `80`
-- NGINX status endpoint: `8081`
-- Application health check: Docker health check using the local HTTP endpoint.
+The workers are managed through Cribl Stream Cloud and use AWS Systems Manager for remote administration.
 
-## 3. Technology Stack
+### Data Pipeline Infrastructure
 
-| Category | Technology |
-|---|---|
-| Cloud Provider | AWS |
-| Compute | Amazon EC2 |
-| Networking | Amazon VPC |
-| Containerization | Docker |
-| Container Orchestration | Docker Compose |
-| Infrastructure as Code | Terraform |
-| Web Server | NGINX |
-| Container Registry | Amazon ECR |
-| Remote Management | AWS Systems Manager |
-| CI/CD | GitHub Actions |
-| Authentication | GitHub OIDC and AWS IAM |
-| Monitoring | Prometheus |
-| Infrastructure Metrics | Node Exporter |
-| Application Metrics | NGINX Prometheus Exporter |
-| Visualization | Grafana |
-| Alerting | Prometheus Alertmanager |
-| Version Control | Git and GitHub |
-| Operating System | Ubuntu 22.04 |
+Additional Terraform resources support the data ingestion and processing architecture:
 
-## 4. Observability and Monitoring
+- Existing Amazon Kinesis Data Stream reference.
+- Amazon Data Firehose delivery stream.
+- Amazon S3 data lake bucket.
+- S3 bucket versioning.
+- S3 server-side encryption.
+- S3 public access blocking.
+- ETL EC2 instance and IAM permissions.
+- AWS Glue Data Catalog database.
+- Upload of the Glue transformation script to S3.
 
-The project implements infrastructure and application monitoring through a Docker-based observability stack.
+### ETL EC2 Instance
 
-### Monitoring Components
+Terraform provisions an Amazon Linux 2023 EC2 instance with:
 
-| Component | Purpose |
-|---|---|
-| Prometheus | Metrics collection, querying, and alert evaluation |
-| Node Exporter | Infrastructure and host-level metrics |
-| NGINX Prometheus Exporter | NGINX application metrics |
-| Grafana | Metrics visualization and dashboards |
-| Alertmanager | Alert routing and email notifications |
+- `t3.small` instance type.
+- Encrypted 20 GB gp3 root volume.
+- IAM instance profile.
+- AWS Systems Manager access.
+- Restricted inbound security-group configuration.
+- Bootstrap installation of Docker, Git, and Python 3.
 
-### Prometheus Scrape Targets
+The bootstrap script prepares the execution environment and creates `/opt/dataops/etl`. It does not automatically clone, install, or execute the Python ETL application.
 
-Prometheus is configured with a 15-second scrape interval and monitors three targets:
+---
 
-| Job | Target | Purpose |
-|---|---|---|
-| prometheus | `localhost:9090` | Prometheus self-monitoring |
-| node-exporter | `node-exporter:9100` | Host infrastructure metrics |
-| nginx-exporter | `nginx-exporter:9113` | NGINX metrics |
+## Application Deployment
 
-### Alert Rules
+The application is a containerized NGINX service deployed using Docker Compose.
 
-Four Prometheus alert rules are configured:
+### Containerization
 
-| Alert | Condition | Severity |
-|---|---|---|
-| HighCPUUsage | CPU usage exceeds 80% for 5 minutes | Warning |
-| HighMemoryUsage | Memory usage exceeds 85% for 5 minutes | Warning |
-| LowDiskSpace | Available root filesystem space falls below 15% for 5 minutes | Critical |
-| MonitoringTargetDown | A Prometheus scrape target is unavailable for 2 minutes | Critical |
+The application uses:
 
-### Alert Notifications
+- `Dockerfile` to build the application image.
+- `docker-compose.yml` to define and run the application and monitoring services.
+- `nginx.conf` for NGINX configuration.
+- Amazon ECR to store container images.
 
-Alertmanager is configured to send email notifications through Gmail SMTP.
+### Deployment Workflow
 
-The configuration supports:
+The deployment process follows these general steps:
 
-- Alert grouping by alert name and instance.
-- A 30-second initial group wait.
-- A 5-minute group interval.
-- A 4-hour repeat interval.
-- Notifications when alerts are resolved.
+1. A code change is pushed to GitHub.
+2. GitHub Actions runs the configured workflow.
+3. GitHub Actions authenticates to AWS through OIDC.
+4. The application image is built.
+5. The image is pushed to Amazon ECR.
+6. AWS Systems Manager is used to execute deployment commands on the EC2 host.
+7. Docker Compose updates the running application.
 
-The Gmail App Password is stored in a local secret file and mounted into the Alertmanager container. It must not be committed to Git.
+The deployment workflow includes rollback considerations to support recovery from unsuccessful application deployments.
 
-### Persistent Monitoring Data
+---
 
-Docker volumes provide persistent storage for:
+## Data Ingestion Pipeline
 
-- Prometheus time-series data.
-- Grafana data.
-- Alertmanager data.
+The centralized log ingestion path collects system logs from multiple EC2 workers and delivers them to Amazon S3.
 
-This helps preserve monitoring data and application configuration across container recreation.
+### 1. Log Collection — Cribl Edge
 
-## 5. CI/CD and Automated Application Deployment
+Cribl Edge runs on two EC2 worker instances.
 
-The project uses GitHub Actions to automate application building, testing, publishing, and deployment.
+The workers collect system journal events and forward them to Cribl Stream Cloud.
 
-### Application Deployment Workflow
+The collection process includes metadata that helps identify the source and environment of each event.
+
+### 2. Log Processing — Cribl Stream
+
+Cribl Stream Cloud receives events from the Edge workers.
+
+The configured processing pipeline is:
+
+`aws_dataops_journal_processing`
+
+The pipeline processes and enriches events with fields such as:
+
+- Project.
+- Environment.
+- Data source.
+- Platform.
+- Service.
+- Host and application metadata.
+
+The processed events are forwarded to Amazon Kinesis Data Streams.
+
+### 3. Streaming — Amazon Kinesis Data Streams
+
+The project uses the existing Kinesis Data Stream:
+
+`aws-dataops-journal-stream`
+
+This stream acts as the streaming entry point for the processed log events.
+
+Terraform references the existing stream rather than creating it.
+
+### 4. Data Delivery — Amazon Data Firehose
+
+Amazon Data Firehose consumes records from the Kinesis stream and delivers them to the S3 data lake.
+
+The configured delivery stream uses:
+
+- Kinesis Data Streams as its source.
+- Amazon S3 as its destination.
+- A buffering size of 5 MB.
+- A buffering interval of 300 seconds.
+- Date-based S3 prefixes.
+- A separate error-output prefix.
+
+The raw data prefix follows this structure:
 
 ```text
-Developer Pushes to main
-          |
-          v
-     GitHub Actions
-          |
-          v
-     Build Docker Image
-          |
-          v
-  Start Temporary Container
-          |
-          v
-    HTTP Smoke Test
-          |
-          v
- Authenticate Using OIDC
-          |
-          v
-       Amazon ECR
-          |
-          v
-  Push SHA and latest Tags
-          |
-          v
-    AWS Systems Manager
-          |
-          v
-       Amazon EC2
-          |
-          v
-   Deploy Using Docker Compose
-          |
-          v
-    Verify Container Health
+logs/
+└── year=YYYY/
+    └── month=MM/
+        └── day=DD/
 ```
 
-The workflow (`.github/workflows/ci.yml`) performs the following operations:
+Delivery errors are written under:
 
-1. Checks out the repository.
-2. Builds the Docker image.
-3. Starts a temporary container for testing.
-4. Performs an HTTP smoke test.
-5. Authenticates to AWS using GitHub OIDC.
-6. Pushes the image to Amazon ECR using the commit SHA and `latest` tags.
-7. Triggers remote deployment through AWS Systems Manager.
-8. Verifies the new application container's health.
+```text
+errors/
+```
 
-### Application Rollback
+The current Firehose configuration uses uncompressed S3 delivery.
 
-The application deployment process includes a rollback mechanism.
+---
 
-If deployment fails during image pulling, container startup, or health verification, the deployment handler attempts to:
+## Data Lake and Processing
 
-1. Restore the previously deployed application image.
-2. Restart the application using Docker Compose.
-3. Wait for the restored container to become healthy.
-4. Report the deployment and recovery results.
+Amazon S3 serves as the project's data lake.
 
-The deployment remains marked as failed in GitHub Actions even if rollback succeeds. This distinguishes a failed deployment with successful recovery from a successful deployment.
+### S3 Storage
 
-## 6. Automated Monitoring Configuration Deployment
+The bucket is configured with:
 
-In addition to application deployment, the project implements a separate GitHub Actions job for monitoring configuration deployment.
+- Versioning enabled.
+- AES-256 server-side encryption.
+- All public access blocked.
 
-The `deploy-monitoring` job runs after the application CI/CD job when changes are pushed to the `main` branch.
+The data lake separates incoming raw records from transformed data.
 
-### Deployment Process
+```text
+S3 Data Lake
+│
+├── logs/
+│   └── year=YYYY/
+│       └── month=MM/
+│           └── day=DD/
+│
+├── curated/
+│   └── year=YYYY/
+│       └── month=MM/
+│           └── day=DD/
+│
+├── errors/
+│
+└── scripts/
+    └── transform_logs.py
+```
 
-The monitoring deployment script is located at:
+### Python ETL Application
+
+The Python ETL implementation is located in:
+
+`etl/src/etl/`
+
+It provides an S3-based transformation workflow.
+
+#### Extract
+
+The extractor:
+
+- Lists objects under the configured raw S3 prefix.
+- Downloads source objects.
+- Decompresses gzip data.
+- Parses newline-delimited JSON (NDJSON).
+- Validates the expected metadata header.
+
+#### Transform
+
+The transformation layer normalizes log records and extracts structured fields, including:
+
+- Event time.
+- Host.
+- Application name.
+- Message.
+- Severity.
+- Facility.
+- Source.
+- Data source.
+- Platform.
+- Service.
+- Project.
+- Environment.
+- Journald metadata.
+- Cribl metadata.
+
+Timestamps are normalized to UTC.
+
+#### Load
+
+The loader:
+
+- Uses a defined PyArrow schema.
+- Converts nested metadata fields into JSON strings where required.
+- Adds the source S3 object key.
+- Groups records by UTC event date.
+- Writes Snappy-compressed Parquet files.
+- Uses date-based partitions.
+
+The output structure is:
+
+```text
+curated/
+└── year=YYYY/
+    └── month=MM/
+        └── day=DD/
+            └── part-*.parquet
+```
+
+#### Execution Modes
+
+The Python ETL application supports two execution modes:
+
+- **Dry-run:** The default mode. Processes source objects without writing curated files to S3.
+- **Write mode:** Enables S3 output using the `--write` argument.
+
+An optional `--max-objects` argument limits the number of source objects processed.
+
+The application is implemented as a standalone processing workflow. Its automatic scheduling or orchestration is not currently established by the infrastructure configuration.
+
+### AWS Glue Transformation
+
+The project also contains a separate PySpark transformation implementation:
+
+`glue/scripts/transform_logs.py`
+
+The Glue script:
+
+- Reads raw log objects from S3.
+- Decompresses gzip data.
+- Validates the NDJSON metadata header.
+- Parses event timestamps into UTC.
+- Applies a structured schema.
+- Processes records in batches.
+- Writes Parquet output.
+- Partitions output by year, month, and day.
+
+Terraform provisions a Glue Data Catalog database and uploads the transformation script to S3.
+
+The Glue script is a separate implementation from the Python ETL application. The two approaches are documented independently to avoid implying that they are part of a single automated execution process.
+
+---
+
+## Monitoring and Observability
+
+The application and infrastructure monitoring stack uses Prometheus, Grafana, exporters, and Alertmanager.
+
+### Prometheus
+
+Prometheus collects metrics from the configured targets.
+
+The scrape interval is:
+
+`15 seconds`
+
+The current configuration includes five scrape targets across three jobs.
+
+| Job | Target |
+|---|---|
+| Prometheus | `localhost:9090` |
+| Node Exporter | `node-exporter:9100` |
+| Node Exporter | `10.0.2.212:9100` |
+| Node Exporter | `10.0.3.124:9100` |
+| NGINX Exporter | `nginx-exporter:9113` |
+
+The two EC2 worker targets expose system metrics through Node Exporter.
+
+### Grafana
+
+Grafana provides dashboards for visualizing collected metrics.
+
+It supports monitoring of infrastructure and application performance through Prometheus as a data source.
+
+### Exporters
+
+The monitoring stack uses:
+
+- **Node Exporter:** Collects host-level system metrics.
+- **NGINX Prometheus Exporter:** Exposes NGINX metrics.
+- **Prometheus:** Scrapes and stores time-series metrics.
+
+The current Prometheus configuration does not list the ETL EC2 instance or AWS Glue as scrape targets.
+
+---
+
+## Alerting and Notifications
+
+Prometheus alert rules define thresholds for infrastructure and monitoring health.
+
+The current alert configuration contains eight rules.
+
+| Alert | Condition | Duration | Severity |
+|---|---|---|---|
+| HighCPUUsage | CPU usage above 80% | 5 minutes | Warning |
+| HighMemoryUsage | Memory usage above 85% | 5 minutes | Warning |
+| LowDiskSpace | Root filesystem available space below 15% | 5 minutes | Critical |
+| MonitoringTargetDown | Monitoring target is down | 2 minutes | Critical |
+| Worker2MemoryWarning | Worker 2 available memory below 20% | 5 minutes | Warning |
+| Worker2MemoryCritical | Worker 2 available memory below 10% | 2 minutes | Critical |
+| Worker2DiskWarning | Worker 2 root filesystem available space below 20% | 5 minutes | Warning |
+| Worker2DiskCritical | Worker 2 root filesystem available space below 10% | 2 minutes | Critical |
+
+The general memory and disk rules apply to monitored targets, while the additional memory and disk thresholds are specific to Worker 2.
+
+### Alertmanager
+
+Alertmanager handles alert notifications.
+
+The project uses email notifications through Gmail SMTP configuration.
+
+Sensitive SMTP credentials are stored locally and must not be committed to the repository.
+
+The email notification mechanism has been tested successfully.
+
+---
+
+## CI/CD Pipeline
+
+GitHub Actions automates application deployment and monitoring configuration delivery.
+
+### Application Deployment
+
+The GitHub Actions workflow uses different execution paths depending on the triggering event.
+
+**Pull requests targeting `main`:**
+
+- Build the Docker image.
+- Start a temporary application container.
+- Run an HTTP smoke test to verify application availability.
+- Do not publish images to Amazon ECR or deploy to AWS.
+
+**Pushes to `main`:**
+
+- Build and test the Docker image.
+- Authenticate with AWS using GitHub OIDC.
+- Publish the image to Amazon ECR using the commit SHA and `latest` tags.
+- Trigger remote deployment on the application EC2 instance using AWS Systems Manager.
+- Verify the deployment through container health checks.
+
+**Application rollback:**
+
+If the new image cannot be pulled, the application fails to start, or the health check does not succeed, the deployment process attempts to restore the previously deployed image.
+
+A successful rollback restores the previous application version but does not turn the failed GitHub Actions deployment into a successful workflow run.
+
+### Monitoring Configuration Deployment
+
+The project includes a separate monitoring configuration deployment job that runs after the application deployment job, on pushes to `main`.
+
+The deployment script is:
 
 `.github/scripts/deploy-monitoring.sh`
 
-The script performs several safeguards before applying changes:
+The script retrieves the monitoring configuration files from the exact commit being deployed and performs several safeguards:
 
-1. Downloads monitoring configuration files from the exact Git commit.
-2. Prepares the production Docker Compose configuration.
-3. Validates Docker Compose configuration.
-4. Validates Prometheus configuration and alert rules using `promtool`.
-5. Validates Alertmanager configuration using `amtool`.
-6. Compares resolved Compose configurations.
-7. Protects the application service, persistent volumes, and network configuration from unintended changes.
-8. Identifies the monitoring services that need to be restarted.
-9. Creates backups of the existing configuration files.
-10. Applies the new configuration and verifies monitoring health.
+- Validates the Docker Compose configuration.
+- Validates Prometheus configuration and alert rules.
+- Validates Alertmanager configuration.
+- Checks the expected monitoring services and protects unrelated services and resources.
+- Backs up the existing monitoring configuration before applying changes.
+- Restarts only the monitoring services affected by configuration changes.
+- Verifies service health, Prometheus targets, alert rules, and Alertmanager discovery.
+- Attempts to restore the previous configuration if deployment verification fails.
 
-### Monitoring Configuration Rollback
+The rollback testing documentation explains the test approach and its limitations.
 
-If monitoring deployment fails after installation begins, the script attempts to restore the previous versions of:
+---
 
-- `docker-compose.yml`
-- `monitoring/prometheus/prometheus.yml`
-- `monitoring/prometheus/alert-rules.yml`
-- `monitoring/alertmanager/alertmanager.yml`
+## Testing and Verification
 
-After restoring the files, it verifies Prometheus and Alertmanager readiness, Prometheus scrape targets, and alert rules.
+Testing and verification have been performed across the application, monitoring stack, and log ingestion components. The project uses a combination of automated CI/CD checks, deployment-time validation, and manual verification.
 
-If rollback cannot be successfully verified, the backup is retained for manual investigation.
+### Application Verification
 
-This provides a recovery mechanism specifically for monitoring configuration changes, separate from the application image rollback process.
+Application verification includes:
 
-## 7. Testing and Verification
+- Automated Docker image build and HTTP smoke testing during GitHub Actions execution.
+- Container health checks during application deployment.
+- Verification of successful application deployment.
+- Rollback testing to verify recovery when deployment fails.
 
-Testing is performed at application, infrastructure, monitoring, and deployment levels.
+Pull requests targeting `main` run the build and smoke test without deploying the application to AWS.
 
-### Application and Monitoring Verification
+### Monitoring Verification
 
-The production environment was verified through:
+Monitoring verification includes:
 
-- Application HTTP response checks.
-- Docker container health checks.
-- Grafana health endpoint checks.
-- Prometheus target status checks.
-- Prometheus alert rule validation.
-- Alertmanager readiness and discovery checks.
+- Prometheus target status and availability checks.
+- Prometheus configuration and alert-rule validation.
+- Grafana accessibility checks.
+- Alertmanager configuration and service checks.
+- Email notification testing.
 
-The following monitoring targets were verified as healthy:
+The Prometheus configuration currently defines five scrape targets and eight alert rules.
 
-- Prometheus.
-- Node Exporter.
-- NGINX Prometheus Exporter.
+### Log Ingestion Verification
 
-The four configured alert rules were also verified as loaded and healthy.
+The log ingestion path has been tested using sample journal events generated on the Cribl Edge workers.
 
-### Application Rollback Testing
+Test events included:
 
-A controlled application deployment failure was simulated to verify that the previously deployed Docker image could be restored and the application could return to a healthy state.
+```text
+CRIBL_E2E_TEST_WORKER1_AFTER_REBOOT_20261223
+CRIBL_E2E_TEST_WORKER2_HEALTH_CHECK_20261223
+```
 
-### Monitoring Rollback Testing
+The expected events were observed in Cribl Cloud Live Data with project, environment, source, platform, service, and pipeline metadata.
 
-A separate controlled rollback test was performed using an isolated Bash test harness.
+This provides evidence that the tested events were collected, processed, enriched, and delivered to Cribl Stream.
 
-Two scenarios were tested:
+### Data Processing Verification
 
-| Scenario | Expected Behavior | Result |
-|---|---|---|
-| Deployment failure with successful rollback | Restore original configuration and remove backup | PASS |
-| Deployment failure with unsuccessful rollback verification | Restore original files and retain backup | PASS |
+The repository contains both Python ETL and AWS Glue transformation implementations.
 
-The test verified restoration and backup handling for all four monitoring configuration files.
+A Parquet output was previously observed during project testing. However, the exact execution path responsible for that output has not been confirmed.
 
-**Important testing limitation:** The monitoring rollback test used a standalone harness reproducing the rollback and cleanup logic. Docker Compose operations, monitoring service restarts, and actual Prometheus and Alertmanager health checks were simulated. It was not a full end-to-end failure test of the production deployment script.
+For this reason, the README does not attribute that result to either implementation.
 
-Detailed results are available in:
+### Rollback Testing
 
-`docs/testing/rollback-testing.md`
+Both application and monitoring deployment processes implement rollback mechanisms to recover from unsuccessful deployments.
 
-## 8. Repository Structure
+The application deployment process attempts to restore the previously deployed image when deployment verification fails.
+
+The monitoring rollback test uses an isolated test harness and simulated service checks. It should not be interpreted as a complete production failure simulation.
+
+Further details are available in:
+
+[`docs/testing/rollback-testing.md`](docs/testing/rollback-testing.md)
+
+---
+
+## Worker Recovery and Operations
+
+The project includes an operational guide documenting the investigation and recovery of the two Cribl Edge workers.
+
+The guide covers:
+
+- Worker health symptoms.
+- SSM connectivity problems.
+- Resource utilization investigation.
+- Cribl Edge service verification.
+- Recovery through instance reboot.
+- Post-recovery resource checks.
+- Test event validation.
+- Prometheus alert configuration.
+- Operational recommendations.
+
+The recovery investigation did not establish a definitive root cause for the earlier worker instability.
+
+The guide also documents the post-recovery health checks and the observed system resource measurements.
+
+See:
+
+[`docs/operations/worker-recovery-and-health-checks.md`](docs/operations/worker-recovery-and-health-checks.md)
+
+---
+
+## Repository Structure
 
 ```text
 aws-dataops-observability-pipeline/
+│
+├── .github/
+│   ├── scripts/
+│   │   └── deploy-monitoring.sh
+│   │
+│   └── workflows/
+│       └── ci.yml
 │
 ├── app/
 │   └── index.html
 │
 ├── docs/
+│   ├── operations/
+│   │   └── worker-recovery-and-health-checks.md
+│   │
 │   └── testing/
 │       └── rollback-testing.md
+│
+├── etl/
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── src/
+│   │   └── etl/
+│   │       ├── main.py
+│   │       ├── config.py
+│   │       ├── extractor.py
+│   │       ├── transformer.py
+│   │       └── loader.py
+│   │
+│   └── tests/
+│   	└── __init__.py
+│
+├── glue/
+│   └── scripts/
+│       └── transform_logs.py
 │
 ├── monitoring/
 │   ├── alertmanager/
@@ -351,89 +748,238 @@ aws-dataops-observability-pipeline/
 │       └── alert-rules.yml
 │
 ├── terraform/
+│   ├── .terraform.lock.hcl
 │   ├── ecr.tf
+│   ├── etl.tf
+│   ├── etl_user_data.sh
+│   ├── firehose.tf
 │   ├── github_actions.tf
+│   ├── glue.tf
 │   ├── iam.tf
+│   ├── kinesis.tf
 │   ├── main.tf
 │   ├── outputs.tf
 │   ├── providers.tf
+│   ├── s3.tf
 │   ├── user_data.sh
-│   └── variables.tf
-│
-├── .github/
-│   ├── scripts/
-│   │   └── deploy-monitoring.sh
-│   │
-│   └── workflows/
-│       └── ci.yml
+│   ├── user_data_workers.sh
+│   ├── variables.tf
+│   └── workers.tf
 │
 ├── Dockerfile
 ├── docker-compose.yml
 ├── nginx.conf
+├── decode_kinesis.py
 ├── .gitignore
 └── README.md
 ```
 
-## 9. Prerequisites
+Local Terraform state, backup files, temporary test data, virtual environments, and generated cache files are intentionally excluded from the documented repository structure.
 
-To work with or reproduce the project, the following tools and services are required:
+---
 
-- AWS account.
-- AWS CLI.
-- Terraform.
-- Docker Engine.
-- Docker Compose.
+## Prerequisites
+
+Before deploying the project, ensure that the following tools and services are available.
+
+### Local Environment
+
+- Ubuntu 22.04 LTS or another compatible Linux environment.
 - Git.
+- Docker.
+- Docker Compose.
+- Terraform.
+- AWS CLI.
+- Python 3.
+
+### AWS Requirements
+
+- An AWS account.
+- Appropriate IAM permissions.
+- An AWS region configured for the deployment.
+- An existing Kinesis Data Stream for the Cribl ingestion path.
+- Access to AWS Systems Manager.
+- Permissions to provision the required EC2, IAM, ECR, S3, Firehose, and Glue resources.
+
+### External Services
+
 - GitHub repository.
-- Ubuntu-based Linux environment or WSL.
+- GitHub Actions enabled.
+- GitHub OIDC integration configured in AWS.
+- Cribl Cloud account and configured Edge/Stream environment.
+- Gmail SMTP configuration for Alertmanager email notifications.
 
-Additional AWS and GitHub configuration is required for the automated deployment workflow:
+---
 
-- An EC2 instance managed through AWS Systems Manager.
-- An EC2 IAM role with the required permissions.
-- An Amazon ECR repository.
-- A GitHub OIDC identity provider and IAM role.
-- GitHub Actions permissions to request an OIDC token.
-- The required application and deployment configuration.
-- A locally managed Gmail App Password for Alertmanager email notifications.
+## Deployment Guide
 
-## 10. Security Practices
+### 1. Clone the Repository
 
-The project applies several security practices:
+```bash
+git clone https://github.com/MohammedZayed1/aws-dataops-observability-pipeline.git
 
-- GitHub OIDC authentication instead of long-lived AWS access keys.
-- IAM policies scoped to the required deployment operations and resources.
-- AWS Systems Manager for remote EC2 management instead of public SSH access.
-- Amazon ECR for private Docker image storage.
-- Local secret-file handling for the Alertmanager SMTP credential.
-- Persistent monitoring data volumes.
-- Validation of configuration before deployment.
-- Automatic rollback when deployment verification fails.
+cd aws-dataops-observability-pipeline
+```
 
-**Never commit credentials, AWS access keys, Gmail App Passwords, Terraform state files, or other sensitive configuration to GitHub.**
+### 2. Configure AWS CLI
 
-## 11. Future Development
+Configure your AWS credentials using a secure method.
 
-The broader DataOps vision includes additional data collection and streaming capabilities.
+```bash
+aws configure
+```
 
-Potential future extensions include:
+Verify the authenticated identity:
 
-- Ansible-based configuration management.
-- Cribl Edge for log collection and processing.
-- Amazon Kinesis Data Streams for real-time data streaming.
-- Amazon Data Firehose for data delivery.
-- Amazon S3 for centralized data storage.
-- Automated data pipeline testing and validation.
-- Expanded dashboards and operational analytics.
+```bash
+aws sts get-caller-identity
+```
 
-These are planned extensions and are not presented as currently deployed components.
+Local Terraform operations use the configured AWS identity. GitHub Actions uses its separately configured IAM role and OIDC federation for AWS authentication.
 
-## 12. Author
+Do not commit AWS credentials or local credential files.
+
+### 3. Initialize Terraform
+
+Navigate to the Terraform directory:
+
+```bash
+cd terraform
+```
+
+Initialize Terraform:
+
+```bash
+terraform init
+```
+
+### 4. Review the Terraform Plan
+
+```bash
+terraform plan
+```
+
+Carefully review the proposed infrastructure changes before applying them.
+
+> **Important:** This Terraform configuration references an existing Kinesis Data Stream. Before applying changes, carefully inspect the execution plan, particularly any proposed resource replacements or deletions. Confirm that existing resources and their dependencies will not be unintentionally modified or destroyed.
+
+### 5. Apply Infrastructure
+
+```bash
+terraform apply
+```
+
+Review the plan and explicitly approve the changes when prompted.
+
+### 6. Deploy the Application
+
+After the infrastructure is ready, use the configured GitHub Actions workflow to build and deploy the application.
+
+### 7. Verify Monitoring
+
+Verify that:
+
+- Prometheus is accessible.
+- The configured scrape targets are healthy.
+- Grafana is accessible.
+- Alertmanager is accessible.
+- Email notifications work as expected.
+
+### 8. Verify Log Ingestion
+
+Verify the Cribl Edge workers and the Cribl Stream processing pipeline.
+
+Generate a test journal event and confirm that it appears in Cribl Cloud Live Data.
+
+Verify delivery to the configured Kinesis stream and, where end-to-end delivery has been confirmed, verify the corresponding records in the S3 data lake.
+
+### 9. Run Data Transformation
+
+The Python ETL application supports dry-run execution and an explicit write mode.
+
+Follow the ETL application's configuration and dependency requirements before executing it.
+
+The AWS Glue script is a separate transformation implementation and requires an appropriately configured and available Glue job.
+
+---
+
+## Security Practices
+
+Security is considered throughout the infrastructure and deployment design.
+
+The project applies the following practices:
+
+- IAM roles and instance profiles for AWS service access.
+- GitHub OIDC authentication instead of long-lived AWS access keys in GitHub Actions.
+- AWS Systems Manager for remote EC2 administration.
+- Restricted inbound access for the ETL EC2 instance.
+- Encrypted EBS root volume for the ETL instance.
+- S3 server-side encryption using AES-256.
+- S3 bucket versioning.
+- S3 public access blocking.
+- Local environment files for sensitive configuration.
+- Exclusion of Terraform state and secrets from version control.
+
+Sensitive values such as AWS credentials, SMTP passwords, private keys, and environment-specific secrets must never be committed to GitHub.
+
+---
+
+## Known Limitations and Future Improvements
+
+The project is an evolving engineering implementation. The following items represent areas for further development.
+
+### Data Pipeline Automation
+
+- Establish a reliable automated execution mechanism for the Python ETL workflow.
+- Decide whether Python ETL or AWS Glue will be the primary transformation path.
+- Add scheduling or event-driven orchestration where appropriate.
+- Implement retry, failure handling, and recovery mechanisms.
+- Establish a confirmed end-to-end test for raw S3 ingestion through curated Parquet output.
+
+### Data Quality and Analytics
+
+- Expand data validation and schema evolution handling.
+- Add automated ETL unit and integration tests.
+- Add data quality checks for transformed records.
+- Integrate a query and analytics layer for curated Parquet data.
+- Explore AWS Glue Data Catalog integration with downstream query services.
+
+### Monitoring and Observability
+
+- Expand Prometheus dashboards and infrastructure metrics.
+- Review alert thresholds and overlapping general and worker-specific rules.
+- Extend monitoring coverage to additional infrastructure components.
+- Evaluate monitoring for the ETL processing environment.
+- Improve operational visibility into ingestion and transformation failures.
+
+### DevOps Improvements
+
+- Expand automated testing in GitHub Actions.
+- Improve deployment verification and rollback coverage.
+- Introduce infrastructure validation and security scanning into CI/CD.
+- Improve infrastructure documentation and operational runbooks.
+
+---
+
+## Documentation
+
+| Document | Description |
+|---|---|
+| [Worker Recovery and Health Checks](docs/operations/worker-recovery-and-health-checks.md) | Cribl Edge worker investigation, recovery, and post-recovery validation |
+| [Rollback Testing](docs/testing/rollback-testing.md) | Application and monitoring rollback testing approach and limitations |
+
+---
+
+## Author
 
 **Mohammed Zayed**
 
-DevOps Engineer | Software Engineer
+DevOps Engineer
 
 GitHub: [MohammedZayed1](https://github.com/MohammedZayed1)
 
 Project Repository: [aws-dataops-observability-pipeline](https://github.com/MohammedZayed1/aws-dataops-observability-pipeline)
+
+---
+
+*This project is developed as a practical demonstration of DevOps, DataOps, cloud infrastructure automation, log ingestion, data processing, and observability practices using AWS and open-source technologies.*
