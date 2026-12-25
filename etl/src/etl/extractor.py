@@ -1,4 +1,3 @@
-
 import gzip
 import json
 import logging
@@ -41,65 +40,109 @@ class S3Extractor:
 
     def extract_object(self, key: str) -> list[dict[str, Any]]:
         """Download, decompress, and parse one NDJSON object."""
+
         response = self.s3.get_object(
             Bucket=self.config.bucket_name,
             Key=key,
         )
 
         compressed_data = response["Body"].read()
-        decompressed_data = gzip.decompress(compressed_data)
-        lines = decompressed_data.decode("utf-8").splitlines()
 
-        if not lines:
+        try:
+            decompressed_data = gzip.decompress(compressed_data)
+        except (gzip.BadGzipFile, EOFError, OSError) as exc:
+            raise ValueError(
+                f"Invalid GZIP data in s3://{self.config.bucket_name}/{key}"
+            ) from exc
+
+        try:
+            text = decompressed_data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError(
+                f"Invalid UTF-8 content in s3://{self.config.bucket_name}/{key}"
+            ) from exc
+
+        lines = text.splitlines()
+
+        if not lines or not any(line.strip() for line in lines):
             logger.warning("Empty object: %s", key)
             return []
 
-        # Validate Cribl's metadata header.
-        try:
-            header = json.loads(lines[0])
-        except json.JSONDecodeError as exc:
-            raise ValueError(
-                f"Invalid metadata header in {key}"
-            ) from exc
+        # Locate and validate the first non-empty metadata header.
+        header_index = None
+        header = None
 
-        if not isinstance(header, dict):
-            raise ValueError(
-                f"Metadata header must be a JSON object: {key}"
-            )
-
-        if header.get("format") != "ndjson":
-            raise ValueError(
-                f"Unsupported or missing data format in {key}: "
-                f"{header.get('format')}"
-            )
-
-        events = []
-
-        for line_number, line in enumerate(lines[1:], start=2):
+        for index, line in enumerate(lines):
             if not line.strip():
                 continue
 
             try:
-                event = json.loads(line)
+                candidate = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    f"Invalid metadata header in {key} at line {index + 1}"
+                ) from exc
 
-                if not isinstance(event, dict):
-                    raise ValueError("Log event must be a JSON object.")
-
-                events.append(event)
-
-            except (json.JSONDecodeError, ValueError):
-                logger.exception(
-                    "Invalid JSON event in s3://%s/%s at line %d",
-                    self.config.bucket_name,
-                    key,
-                    line_number,
+            if not isinstance(candidate, dict):
+                raise ValueError(
+                    f"Metadata header must be a JSON object: {key}, "
+                    f"line {index + 1}"
                 )
-                raise
+
+            if candidate.get("format") != "ndjson":
+                raise ValueError(
+                    f"Unsupported or missing data format in {key}: "
+                    f"{candidate.get('format')}"
+                )
+
+            header_index = index
+            header = candidate
+            break
+
+        if header_index is None or header is None:
+            raise ValueError(f"Missing metadata header in {key}")
 
         logger.info(
-            "Extracted %d events from %s",
+            "Validated NDJSON metadata header in %s (line %d).",
+            key,
+            header_index + 1,
+        )
+
+        events = []
+        skipped_headers = 0
+
+        for line_number, line in enumerate(
+            lines[header_index + 1:],
+            start=header_index + 2,
+        ):
+            if not line.strip():
+                continue
+
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    f"Invalid JSON in {key} at line {line_number}"
+                ) from exc
+
+            if not isinstance(record, dict):
+                raise ValueError(
+                    f"Log event must be a JSON object in {key}, "
+                    f"line {line_number}"
+                )
+
+            # Firehose may insert another metadata header between event groups.
+            if record.get("format") == "ndjson":
+                skipped_headers += 1
+                continue
+
+            events.append(record)
+
+        logger.info(
+            "Extracted %d events from %s; skipped %d repeated metadata headers.",
             len(events),
             key,
+            skipped_headers,
         )
 
         return events

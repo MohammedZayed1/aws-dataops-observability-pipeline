@@ -77,7 +77,10 @@ def run_pipeline(args):
     total_objects = len(object_keys)
     successful_objects = 0
     failed_objects = 0
-    total_events = 0
+
+    total_events_transformed = 0
+    total_events_written = 0
+    total_events_skipped = 0
 
     for key in object_keys:
         logger.info("Processing source object: %s", key)
@@ -88,26 +91,35 @@ def run_pipeline(args):
             transformed_events = transformer.transform_events(
                 raw_events
             )
-
+            events_transformed = len(transformed_events)
+            events_written = 0
+            events_skipped = 0
             if args.write:
-                processed_count = loader.load_events(
+                events_written = loader.load_events(
                     transformed_events,
                     key,
                 )
+                events_skipped = events_transformed - events_written
+
                 logger.info(
-                    "Successfully processed %s. Events written: %d",
+                    "Successfully processed %s. "
+                    "Events transformed: %d, written: %d, skipped: %d",
                     key,
-                    processed_count,
+                    events_transformed,
+                    events_written,
+                    events_skipped,
                 )
             else:
-                processed_count = len(transformed_events)
                 logger.info(
                     "Dry run successful for %s. Events transformed: %d",
                     key,
-                    processed_count,
+                    events_transformed,
                 )
 
-            total_events += processed_count
+            total_events_transformed += events_transformed
+            total_events_written += events_written
+            total_events_skipped += events_skipped
+
             successful_objects += 1
 
         except Exception:
@@ -121,7 +133,18 @@ def run_pipeline(args):
     logger.info("Total source objects: %d", total_objects)
     logger.info("Successful objects: %d", successful_objects)
     logger.info("Failed objects: %d", failed_objects)
-    logger.info("Total events processed: %d", total_events)
+    logger.info(
+        "Total events transformed: %d",
+        total_events_transformed,
+    )
+    logger.info(
+        "Total events written: %d",
+        total_events_written,
+    )
+    logger.info(
+        "Total events skipped: %d",
+        total_events_skipped,
+    )
 
     if not args.write:
         logger.info(

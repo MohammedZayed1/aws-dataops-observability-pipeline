@@ -194,3 +194,100 @@ resource "aws_iam_role_policy" "firehose" {
     ]
   })
 }
+
+# IAM Role for AWS Glue
+
+resource "aws_iam_role" "glue" {
+  name = "${var.project_name}-glue-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Effect = "Allow"
+
+        Principal = {
+          Service = "glue.amazonaws.com"
+        }
+
+        Action = "sts:AssumeRole"
+      }
+    ]
+  })
+
+  tags = {
+    Name        = "${var.project_name}-glue-role"
+    Environment = var.environment
+    Project     = var.project_name
+  }
+}
+
+# AWS Managed Permissions for Glue
+
+resource "aws_iam_role_policy_attachment" "glue_service" {
+  role       = aws_iam_role.glue.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole"
+}
+
+# S3 Permissions for Glue ETL
+
+resource "aws_iam_role_policy" "glue_s3" {
+  name = "${var.project_name}-glue-s3-policy"
+  role = aws_iam_role.glue.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Sid    = "ReadBucketMetadata"
+        Effect = "Allow"
+
+        Action = [
+          "s3:GetBucketLocation",
+          "s3:ListBucket",
+          "s3:ListBucketMultipartUploads"
+        ]
+
+        Resource = aws_s3_bucket.data_lake.arn
+      },
+      {
+        Sid    = "ReadSourceAndScript"
+        Effect = "Allow"
+
+        Action = [
+          "s3:GetObject"
+        ]
+
+        Resource = [
+          "${aws_s3_bucket.data_lake.arn}/logs/*",
+          "${aws_s3_bucket.data_lake.arn}/scripts/*"
+        ]
+      },
+      {
+        Sid    = "ManageGlueProcessingManifests"
+        Effect = "Allow"
+
+        Action = [
+          "s3:GetObject",
+          "s3:PutObject"
+        ]
+
+        Resource = "${aws_s3_bucket.data_lake.arn}/glue-manifest/processed/*"
+      },
+      {
+        Sid    = "WriteCuratedData"
+        Effect = "Allow"
+
+        Action = [
+          "s3:PutObject",
+          "s3:GetObject",
+          "s3:AbortMultipartUpload"
+        ]
+
+        Resource = "${aws_s3_bucket.data_lake.arn}/curated/*"
+      }
+    ]
+  })
+}

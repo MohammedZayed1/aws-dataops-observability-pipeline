@@ -91,3 +91,18 @@ temp/
 
 kinesis-records.json
 kinesis-records-*.json
+
+
+# Temporary Glue inspection files
+/tmp/
+
+
+# ==========================================
+# Python
+# ==========================================
+
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/

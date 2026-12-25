@@ -43,7 +43,7 @@ variable "private_subnet_cidrs" {
 variable "instance_type" {
   description = "EC2 instance type"
   type        = string
-  default     = "t3.micro"
+  default     = "t3.small"
 }
 
 variable "ami_id" {
@@ -62,4 +62,10 @@ variable "worker_ami_id" {
   description = "AMI ID currently deployed on the worker instances"
   type        = string
   default     = "ami-0c54d14b0da101ef8"
+}
+
+variable "enable_glue_job" {
+  description = "Whether to create the AWS Glue ETL job"
+  type        = bool
+  default     = false
 }

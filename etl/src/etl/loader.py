@@ -1,4 +1,3 @@
-
 import hashlib
 import json
 import logging
@@ -10,6 +9,7 @@ from typing import Any
 import boto3
 import pyarrow as pa
 import pyarrow.parquet as pq
+from botocore.exceptions import ClientError
 
 from etl.config import ETLConfig
 
@@ -37,6 +37,7 @@ PARQUET_SCHEMA = pa.schema([
     ("journald", pa.string()),
     ("cribl", pa.string()),
     ("cribl_pipe", pa.string()),
+    ("additional_fields", pa.string()),
     ("source_object_key", pa.string()),
 ])
 
@@ -70,9 +71,33 @@ class S3ParquetLoader:
         record["cribl_pipe"] = self._json_string(
             record.get("cribl_pipe")
         )
+        record["additional_fields"] = self._json_string(
+            record.get("additional_fields")
+        )
         record["source_object_key"] = source_key
 
         return record
+
+    def _object_exists(self, object_key: str) -> bool:
+        """Check whether an exact curated S3 object already exists."""
+
+        try:
+            self.s3.head_object(
+                Bucket=self.config.bucket_name,
+                Key=object_key,
+            )
+            return True
+
+        except ClientError as error:
+            error_code = error.response.get(
+                "Error", {}
+            ).get("Code")
+
+            if error_code in ("404", "NoSuchKey", "NotFound"):
+                return False
+
+            # Do not mistake permission or service errors for missing data.
+            raise
 
     def load_events(
         self,
@@ -100,7 +125,7 @@ class S3ParquetLoader:
                 )
 
             date_key = event_time.astimezone(
-                    timezone.utc
+                timezone.utc
             ).strftime("%Y-%m-%d")
 
             groups[date_key].append(
@@ -108,19 +133,31 @@ class S3ParquetLoader:
             )
 
         total_written = 0
+        total_skipped = 0
+
+        source_hash = hashlib.sha256(
+            source_key.encode("utf-8")
+        ).hexdigest()[:16]
 
         for date_key, records in groups.items():
             year, month, day = date_key.split("-")
-
-            source_hash = hashlib.sha256(
-                source_key.encode("utf-8")
-            ).hexdigest()[:16]
 
             object_key = (
                 f"{self.config.curated_prefix}"
                 f"year={year}/month={month}/day={day}/"
                 f"{source_hash}.parquet"
             )
+
+            # Skip existing output rather than overwrite it.
+            if self._object_exists(object_key):
+                total_skipped += len(records)
+
+                logger.info(
+                    "Skipping existing output: s3://%s/%s",
+                    self.config.bucket_name,
+                    object_key,
+                )
+                continue
 
             table = pa.Table.from_pylist(
                 records,
@@ -151,5 +188,13 @@ class S3ParquetLoader:
                 self.config.bucket_name,
                 object_key,
             )
+
+        logger.info(
+            "Loading summary for %s: %d events written, "
+            "%d events skipped because outputs already exist.",
+            source_key,
+            total_written,
+            total_skipped,
+        )
 
         return total_written

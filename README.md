@@ -459,7 +459,13 @@ The Python ETL application supports two execution modes:
 
 An optional `--max-objects` argument limits the number of source objects processed.
 
-The application is implemented as a standalone processing workflow. Its automatic scheduling or orchestration is not currently established by the infrastructure configuration.
+The Python ETL application is deployed on a dedicated Amazon Linux 2023 EC2 instance and managed through a systemd service.
+
+The service executes the application in write mode and uses `flock` to prevent overlapping executions.
+
+A systemd timer is configured to schedule execution every 15 minutes, with an initial delay of five minutes after boot. The timer is currently disabled intentionally; recurring automatic execution has not been activated.
+
+Operational instructions and service management commands are documented in [ETL and Monitoring Operations](docs/operations/etl-and-monitoring-operations.md).
 
 ### AWS Glue Transformation
 
@@ -478,7 +484,15 @@ The Glue script:
 - Writes Parquet output.
 - Partitions output by year, month, and day.
 
-Terraform provisions a Glue Data Catalog database and uploads the transformation script to S3.
+Terraform manages the supporting Glue resources, including the Data Catalog database, IAM configuration, and transformation script upload.
+
+The Glue job resource is controlled by the `enable_glue_job` Terraform variable, which defaults to `false`.
+
+AWS Glue job creation is currently blocked by an AWS account-level restriction, despite the IAM permissions assigned to the project identity. Therefore, the Glue transformation job has not been successfully created or executed.
+
+The Python ETL application is the validated transformation path currently used by the project. Athena has been configured and successfully used to query the curated Parquet data.
+
+Glue job provisioning can be reconsidered once the AWS account restriction is resolved.
 
 The Glue script is a separate implementation from the Python ETL application. The two approaches are documented independently to avoid implying that they are part of a single automated execution process.
 
@@ -496,17 +510,18 @@ The scrape interval is:
 
 `15 seconds`
 
-The current configuration includes five scrape targets across three jobs.
+The current configuration includes six scrape targets across three jobs.
 
 | Job | Target |
 |---|---|
 | Prometheus | `localhost:9090` |
 | Node Exporter | `node-exporter:9100` |
-| Node Exporter | `10.0.2.212:9100` |
-| Node Exporter | `10.0.3.124:9100` |
+| Node Exporter | `10.0.1.40:9100` (ETL EC2) |
+| Node Exporter | `10.0.2.212:9100` (Worker 1) |
+| Node Exporter | `10.0.3.124:9100` (Worker 2) |
 | NGINX Exporter | `nginx-exporter:9113` |
 
-The two EC2 worker targets expose system metrics through Node Exporter.
+The ETL EC2 instance and both Cribl Edge worker instances expose host-level system metrics through Node Exporter. The monitoring instance also exposes its metrics through the containerized Node Exporter.
 
 ### Grafana
 
@@ -522,7 +537,7 @@ The monitoring stack uses:
 - **NGINX Prometheus Exporter:** Exposes NGINX metrics.
 - **Prometheus:** Scrapes and stores time-series metrics.
 
-The current Prometheus configuration does not list the ETL EC2 instance or AWS Glue as scrape targets.
+The ETL EC2 instance is included as a Prometheus scrape target. AWS Glue is not a scrape target in the current monitoring configuration.
 
 ---
 
@@ -716,7 +731,8 @@ aws-dataops-observability-pipeline/
 │
 ├── docs/
 │   ├── operations/
-│   │   └── worker-recovery-and-health-checks.md
+│   │   ├── worker-recovery-and-health-checks.md
+│   │   └── etl-and-monitoring-operations.md
 │   │
 │   └── testing/
 │       └── rollback-testing.md
@@ -930,27 +946,28 @@ The project is an evolving engineering implementation. The following items repre
 
 ### Data Pipeline Automation
 
-- Establish a reliable automated execution mechanism for the Python ETL workflow.
-- Decide whether Python ETL or AWS Glue will be the primary transformation path.
-- Add scheduling or event-driven orchestration where appropriate.
-- Implement retry, failure handling, and recovery mechanisms.
-- Establish a confirmed end-to-end test for raw S3 ingestion through curated Parquet output.
+- Enable and validate recurring Python ETL execution after operational review and approval.
+- Evaluate whether Python ETL or AWS Glue should remain the long-term transformation approach.
+- Consider event-driven orchestration where appropriate.
+- Expand retry, failure handling, and recovery mechanisms.
+- Extend end-to-end validation to cover ongoing ingestion and transformation scenarios.
 
 ### Data Quality and Analytics
 
 - Expand data validation and schema evolution handling.
-- Add automated ETL unit and integration tests.
+- Strengthen automated ETL unit and integration test coverage.
 - Add data quality checks for transformed records.
-- Integrate a query and analytics layer for curated Parquet data.
-- Explore AWS Glue Data Catalog integration with downstream query services.
+- Expand Athena queries and analytical use cases for curated Parquet data.
+- Improve Glue Data Catalog integration if additional downstream services are introduced.
 
 ### Monitoring and Observability
 
 - Expand Prometheus dashboards and infrastructure metrics.
 - Review alert thresholds and overlapping general and worker-specific rules.
 - Extend monitoring coverage to additional infrastructure components.
-- Evaluate monitoring for the ETL processing environment.
+- Introduce ETL-specific metrics for processing success, failures, and throughput.
 - Improve operational visibility into ingestion and transformation failures.
+- Establish resource utilization baselines for the monitoring, ETL, and worker instances.
 
 ### DevOps Improvements
 
@@ -966,6 +983,7 @@ The project is an evolving engineering implementation. The following items repre
 | Document | Description |
 |---|---|
 | [Worker Recovery and Health Checks](docs/operations/worker-recovery-and-health-checks.md) | Cribl Edge worker investigation, recovery, and post-recovery validation |
+| [ETL and Monitoring Operations](docs/operations/etl-and-monitoring-operations.md) | Python ETL operations, systemd scheduling, Athena validation, monitoring, and alerting |
 | [Rollback Testing](docs/testing/rollback-testing.md) | Application and monitoring rollback testing approach and limitations |
 
 ---

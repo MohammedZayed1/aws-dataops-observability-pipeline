@@ -54,3 +54,63 @@ groups:
         annotations:
           summary: "Monitoring target is unavailable"
           description: "Prometheus cannot scrape {{ $labels.job }} at {{ $labels.instance }}."
+
+      # Worker 2 memory warning
+      - alert: Worker2MemoryWarning
+        expr: |
+          100 * (
+            node_memory_MemAvailable_bytes{instance="10.0.3.124:9100"}
+            /
+            node_memory_MemTotal_bytes{instance="10.0.3.124:9100"}
+          ) < 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Worker 2 memory availability is low"
+          description: "Available memory on Worker 2 has fallen below 20% for more than 5 minutes."
+
+      # Worker 2 memory critical
+      - alert: Worker2MemoryCritical
+        expr: |
+          100 * (
+            node_memory_MemAvailable_bytes{instance="10.0.3.124:9100"}
+            /
+            node_memory_MemTotal_bytes{instance="10.0.3.124:9100"}
+          ) < 10
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Worker 2 memory availability is critical"
+          description: "Available memory on Worker 2 has fallen below 10% for more than 2 minutes."
+
+      # Worker 2 disk warning
+      - alert: Worker2DiskWarning
+        expr: |
+          100 * (
+            node_filesystem_avail_bytes{instance="10.0.3.124:9100", mountpoint="/", fstype!="rootfs"}
+            /
+            node_filesystem_size_bytes{instance="10.0.3.124:9100", mountpoint="/", fstype!="rootfs"}
+          ) < 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Worker 2 disk space is low"
+          description: "Available root filesystem space on Worker 2 has fallen below 20% for more than 5 minutes."
+
+      # Worker 2 disk critical
+      - alert: Worker2DiskCritical
+        expr: |
+          100 * (
+            node_filesystem_avail_bytes{instance="10.0.3.124:9100", mountpoint="/", fstype!="rootfs"}
+            /
+            node_filesystem_size_bytes{instance="10.0.3.124:9100", mountpoint="/", fstype!="rootfs"}
+          ) < 10
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Worker 2 disk space is critical"
+          description: "Available root filesystem space on Worker 2 has fallen below 10% for more than 2 minutes."
